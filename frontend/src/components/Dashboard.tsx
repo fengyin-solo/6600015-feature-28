@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Layout, Tabs, Statistic, Row, Col, Card, Tag, Button, Input, Table, Drawer, Descriptions, Space, Progress } from 'antd'
+import { Layout, Tabs, Statistic, Row, Col, Card, Tag, Button, Input, Table, Drawer, Descriptions, Space, Progress, Modal, Alert } from 'antd'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts'
 import { useTaskStore } from '../store/tasks'
 import type { Task, TaskStatus } from '../types'
@@ -14,6 +14,8 @@ export default function Dashboard() {
   const store = useTaskStore()
   const [newTaskName, setNewTaskName] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [cancelModalOpen, setCancelModalOpen] = useState(false)
+  const [taskToCancel, setTaskToCancel] = useState<Task | null>(null)
 
   const taskColumns = [
     { title: 'ID', dataIndex: 'id', key: 'id', width: 100 },
@@ -25,7 +27,7 @@ export default function Dashboard() {
     { title: '操作', key: 'actions', render: (_: any, r: Task) => (
       <Space>
         {r.status === 'failed' && <Button size="small" type="primary" onClick={() => store.retryTask(r.id)}>重试</Button>}
-        {r.status === 'running' && <Button size="small" danger onClick={() => store.cancelTask(r.id)}>取消</Button>}
+        {r.status === 'running' && <Button size="small" danger onClick={() => { setTaskToCancel(r); setCancelModalOpen(true) }}>取消</Button>}
         <Button size="small" onClick={() => { store.selectTask(r); setDrawerOpen(true) }}>详情</Button>
       </Space>
     )},
@@ -137,6 +139,60 @@ export default function Dashboard() {
             </>
           )}
         </Drawer>
+
+        {/* Cancel Confirmation Modal */}
+        <Modal
+          title="确认取消任务"
+          open={cancelModalOpen}
+          onOk={() => {
+            if (taskToCancel) {
+              store.cancelTask(taskToCancel.id)
+              setCancelModalOpen(false)
+              setTaskToCancel(null)
+            }
+          }}
+          onCancel={() => {
+            setCancelModalOpen(false)
+            setTaskToCancel(null)
+          }}
+          okText="确认取消"
+          cancelText="返回"
+          okButtonProps={{ danger: true }}
+        >
+          {taskToCancel && (
+            <>
+              <Alert
+                type="warning"
+                showIcon
+                message="取消任务将产生以下影响"
+                description="请仔细确认后再操作"
+                style={{ marginBottom: 16 }}
+              />
+              <Descriptions column={1} bordered size="small">
+                <Descriptions.Item label="任务ID">{taskToCancel.id}</Descriptions.Item>
+                <Descriptions.Item label="任务名称">{taskToCancel.name}</Descriptions.Item>
+                <Descriptions.Item label="中断节点">
+                  <Tag color="orange">{taskToCancel.node}</Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="重试安排">
+                  {taskToCancel.retries < taskToCancel.maxRetries ? (
+                    <span>
+                      取消后可手动重试（剩余 <b>{taskToCancel.maxRetries - taskToCancel.retries}</b> 次重试机会）
+                    </span>
+                  ) : (
+                    <Tag color="red">已达最大重试次数，取消后无法重试</Tag>
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="当前重试次数">
+                  {taskToCancel.retries} / {taskToCancel.maxRetries}
+                </Descriptions.Item>
+              </Descriptions>
+              <div style={{ marginTop: 16, fontSize: 12, color: '#888' }}>
+                ⚠️ 取消正在运行的任务将中断当前执行节点上的处理流程，已完成的工作可能需要重新执行。
+              </div>
+            </>
+          )}
+        </Modal>
       </Content>
     </Layout>
   )
